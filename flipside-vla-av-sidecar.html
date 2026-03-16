@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
 <meta name="googlebot" content="noindex, nofollow">
-<title>Flipside VLA-AV Sidecar</title>
+<title>Flipside VLA-AV Sidecar v2.1</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -956,6 +956,44 @@
   .fact-summary-counts .cnt-accepted { color: var(--accent-green); }
   .fact-summary-counts .cnt-edited { color: var(--accent-amber); }
   .fact-summary-counts .cnt-pending { color: var(--text-muted); }
+
+  /* Per-item copy button */
+  .item-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    background: transparent;
+    border: 1px solid rgba(0,229,255,0.18);
+    border-radius: 4px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .item-copy-btn:hover {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+    background: rgba(0,229,255,0.06);
+  }
+  .item-copy-btn.copied {
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+    background: rgba(0,230,118,0.08);
+  }
+  .item-copy-btn svg { width: 10px; height: 10px; }
+
+  /* Output row with copy — for reasoning and action */
+  .output-item-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .output-item-row .item-text { flex: 1; }
 
   /* ── GUIDANCE / GUARDRAIL SYSTEM ── */
   .guidance-panel {
@@ -2666,11 +2704,16 @@ function renderFactWorkspace() {
     const statusLabel = item.state === 'accepted' ? '✓ Accepted' : item.state === 'edited' ? '✎ Edited — review output below' : '';
     const displayText = item.state === 'edited' ? item.corrected : item.original;
 
+    const showCopy = item.state === 'accepted' || item.state === 'edited';
     return `<div class="fact-item-card ${stateClass}" id="fact-card-${i}">
       <div class="fact-item-row">
         <span class="fact-item-num">${i+1}.</span>
         <span class="fact-item-text" id="fact-text-${i}">${escHtml(displayText)}</span>
         <div class="fact-item-actions">
+          ${showCopy ? `<button class="item-copy-btn" id="fact-copy-btn-${i}" onclick="copyFactItem(${i})" title="Copy this fact">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="9" height="9" rx="1"/><path d="M3 10H2a1 1 0 01-1-1V2a1 1 0 011-1h7a1 1 0 011 1v1"/></svg>
+            Copy
+          </button>` : ''}
           <button class="fact-action-btn fact-btn-accept ${item.state === 'accepted' ? 'active' : ''}"
             onclick="factAccept(${i})" title="Accept this fact as correct">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
@@ -2762,11 +2805,81 @@ function updateCorrectedFactsOutput() {
   header.style.display = 'flex';
   box.style.display = 'block';
   box.innerHTML = resolved.map((f, i) =>
-    `<div class="numbered-item"><span class="item-num">${i+1}.</span><span class="item-text">${escHtml(f.corrected)}</span></div>`
+    `<div class="numbered-item">
+      <span class="item-num">${i+1}.</span>
+      <span class="item-text">${escHtml(f.corrected)}</span>
+      <button class="item-copy-btn" onclick="copyItemText('${escHtml(f.corrected).replace(/'/g,'&#39;')}', null)" title="Copy this fact" style="margin-left:8px;align-self:center;">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="9" height="9" rx="1"/><path d="M3 10H2a1 1 0 01-1-1V2a1 1 0 011-1h7a1 1 0 011 1v1"/></svg>
+        Copy
+      </button>
+    </div>`
   ).join('');
   sessionData.correctedFacts = resolved.map(f => f.corrected).join('\n');
   checkFactGuardrails(sessionData.correctedFacts);
   updateProgressTracker();
+}
+
+// ── PER-ITEM COPY UTILITIES ──
+async function copyItemText(text, btnId) {
+  // Decode any HTML entities before copying
+  const decoded = text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+  try {
+    await navigator.clipboard.writeText(decoded);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = decoded;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  }
+  // Flash the button green
+  if (btnId) {
+    const btn = document.getElementById(btnId);
+    if (btn) {
+      btn.classList.add('copied');
+      btn.textContent = '✓ Copied';
+      setTimeout(() => {
+        btn.classList.remove('copied');
+        btn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="9" height="9" rx="1"/><path d="M3 10H2a1 1 0 01-1-1V2a1 1 0 011-1h7a1 1 0 011 1v1"/></svg> Copy';
+      }, 1500);
+      return; // skip generic toast when we have button feedback
+    }
+  }
+  showCopyToast();
+}
+
+async function copyFactItem(i) {
+  const item = factItems[i];
+  if (!item) return;
+  const text = item.corrected || item.original;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  }
+  // Flash the button
+  const btn = document.getElementById(`fact-copy-btn-${i}`);
+  if (btn) {
+    btn.classList.add('copied');
+    btn.textContent = '✓ Copied';
+    setTimeout(() => {
+      btn.classList.remove('copied');
+      btn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="9" height="9" rx="1"/><path d="M3 10H2a1 1 0 01-1-1V2a1 1 0 011-1h7a1 1 0 011 1v1"/></svg> Copy';
+    }, 1500);
+  } else {
+    showCopyToast();
+  }
 }
 
 async function copyCorrectedFacts() {
@@ -3010,7 +3123,13 @@ function generateCorrectedReasoning() {
     sessionData.correctedReasoning = refined;
 
     const box = document.getElementById('corrected-reasoning-output');
-    box.innerHTML = `<span class="item-text">${escHtml(refined)}</span>`;
+    box.innerHTML = `<div class="output-item-row">
+      <span class="item-text">${escHtml(refined)}</span>
+      <button class="item-copy-btn" id="reasoning-copy-btn" onclick="copyItemText('${escHtml(refined).replace(/'/g,'&#39;')}', 'reasoning-copy-btn')" title="Copy reasoning">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="9" height="9" rx="1"/><path d="M3 10H2a1 1 0 01-1-1V2a1 1 0 011-1h7a1 1 0 011 1v1"/></svg>
+        Copy
+      </button>
+    </div>`;
 
     analyzeReasoningErrors(refined);
     updateProgressTracker();
@@ -3260,7 +3379,13 @@ function generateActionJustification() {
     sessionData.actionExplanation = output;
 
     const box = document.getElementById('action-output');
-    box.innerHTML = `<span class="item-text">${escHtml(output)}</span>`;
+    box.innerHTML = `<div class="output-item-row">
+      <span class="item-text">${escHtml(output)}</span>
+      <button class="item-copy-btn" id="action-copy-btn" onclick="copyItemText('${escHtml(output).replace(/'/g,'&#39;')}', 'action-copy-btn')" title="Copy action justification">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="9" height="9" rx="1"/><path d="M3 10H2a1 1 0 01-1-1V2a1 1 0 011-1h7a1 1 0 011 1v1"/></svg>
+        Copy
+      </button>
+    </div>`;
 
     // Post-generation action guardrails
     const agContainer = document.getElementById('action-guardrails');
